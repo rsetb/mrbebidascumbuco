@@ -377,7 +377,7 @@ const InternalConsumptionPage = () => {
         printReceipt(fakeSale, settings);
     };
 
-    const totalCost = items.reduce((sum, it) => sum + it.totalCost, 0);
+    const totalCost = items.reduce((sum, it) => sum + Number(it.totalCost || 0), 0);
 
     if (view === 'history') {
         return (

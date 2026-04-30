@@ -426,10 +426,12 @@ const SalesHistoryPage = () => {
 
     const handleRemoveItem = async (index) => {
         if (!selectedSale) return;
-        const item = selectedSale.items[index];
+        const saleItems = Array.isArray(selectedSale.items) ? selectedSale.items : [];
+        const item = saleItems[index];
+        if (!item) return;
         await restoreStockForItem(selectedSale, item);
 
-        const newItems = selectedSale.items.filter((_, i) => i !== index);
+        const newItems = saleItems.filter((_, i) => i !== index);
         const newSubtotal = newItems.reduce((sum, it) => sum + (it.quantity * it.unitPrice), 0);
         const newItemsDiscount = newItems.reduce((sum, it) => sum + (it.discount || 0), 0);
         const newTotal = Math.max(0, newSubtotal - newItemsDiscount - (selectedSale.discount || 0));
@@ -997,7 +999,7 @@ const SalesHistoryPage = () => {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {selectedSale.items.map((item, index) => (
+                                        {(Array.isArray(selectedSale.items) ? selectedSale.items : []).map((item, index) => (
                                             <tr key={index} style={{ borderTop: '1px solid var(--color-border)' }}>
                                                 <td style={{ padding: 'var(--spacing-sm)' }}>{item.productName}</td>
                                                 <td style={{ padding: 'var(--spacing-sm)', textAlign: 'right' }}>{item.quantity}</td>

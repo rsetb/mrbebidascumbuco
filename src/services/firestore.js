@@ -1500,7 +1500,6 @@ export const unitsService = {
             for (const unit of defaultUnits) {
                 await this.create(unit);
             }
-            console.log('Default units created');
         }
     }
 };
@@ -1562,11 +1561,10 @@ export const userService = {
             await this.create({
                 name: 'Administrador',
                 username: 'admin',
-                password: '123', // In a real app, this should be hashed!
-                role: 'manager', // manager or seller
+                password: 'admin1234',
+                role: 'manager',
                 active: true
             });
-            console.log('Default admin user created');
         }
     }
 };

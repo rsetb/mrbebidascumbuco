@@ -78,7 +78,6 @@ if (isConfigured && !isDemoMode) {
                 .catch(() => {
                 });
         }
-        console.log('Firebase initialized successfully');
     } catch (error) {
         console.error('Firebase initialization error:', error);
     }

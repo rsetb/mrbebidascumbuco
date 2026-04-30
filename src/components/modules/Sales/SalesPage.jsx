@@ -293,11 +293,15 @@ const SalesPage = () => {
             const product = products.find(p => p.id === item.id);
             const isCold = !!item.isCold;
             const deduction = item.unit && item.unit.multiplier ? item.unit.multiplier : 1;
-            if (!product) {
-                updateQuantity(item.cartItemId, item.quantity + 1);
-                return;
+            if (product) {
+                const available = isCold ? Number(product.coldStock || 0) : Number(product.stock || 0);
+                const reserved = isCold ? Number(product.reservedColdStock || 0) : Number(product.reservedStock || 0);
+                const freeStock = available - reserved;
+                const nextQty = (item.quantity + 1) * deduction;
+                if (nextQty > freeStock) {
+                    showNotification(`Estoque insuficiente: ${Math.floor(freeStock / deduction)} disponíve${Math.floor(freeStock / deduction) === 1 ? 'l' : 'is'}`, 'warning');
+                }
             }
-            // Não bloquear por estoque
             updateQuantity(item.cartItemId, item.quantity + 1);
         } catch {
             updateQuantity(item.cartItemId, item.quantity + 1);

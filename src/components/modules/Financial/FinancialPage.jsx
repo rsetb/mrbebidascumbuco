@@ -347,7 +347,7 @@ const FinancialPage = () => {
         // ... existing Category logic ...
         const catSales = {};
         data.forEach(sale => {
-            sale.items.forEach(item => {
+            (Array.isArray(sale.items) ? sale.items : []).forEach(item => {
                 const catName = catMap[item.categoryId] || 'Outros';
                 catSales[catName] = (catSales[catName] || 0) + (Number(item.unitPrice || 0) * Number(item.quantity || 0));
             });

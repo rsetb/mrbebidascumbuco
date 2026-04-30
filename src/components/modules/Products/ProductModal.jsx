@@ -134,14 +134,33 @@ const ProductModal = ({ isOpen, onClose, onSave, product = null }) => {
     const validate = () => {
         const newErrors = {};
         if (!formData.name.trim()) newErrors.name = 'Nome é obrigatório';
-        const wholesaleOk = formData.wholesalePrice !== '' && Number(formData.wholesalePrice) > 0;
-        const coldOk = formData.coldPrice !== '' && Number(formData.coldPrice) > 0;
-        const retailOk = formData.retailPrice !== '' && Number(formData.retailPrice) > 0;
+
+        const wholesalePrice = Number(formData.wholesalePrice) || 0;
+        const coldPrice = Number(formData.coldPrice) || 0;
+        const retailPrice = Number(formData.retailPrice) || 0;
+        const cost = Number(formData.cost) || 0;
+        const coldCost = Number(formData.coldCost) || 0;
+        const retailCost = Number(formData.retailCost) || 0;
+
+        const wholesaleOk = formData.wholesalePrice !== '' && wholesalePrice > 0;
+        const coldOk = formData.coldPrice !== '' && coldPrice > 0;
+        const retailOk = formData.retailPrice !== '' && retailPrice > 0;
         if (!wholesaleOk && !coldOk && !retailOk) {
             const msg = 'Informe o preço do Atacado, Mercearia ou Varejo';
             newErrors.wholesalePrice = msg;
             newErrors.coldPrice = msg;
             newErrors.retailPrice = msg;
+        }
+
+        // Alerta de margem negativa — custo maior que preço de venda
+        if (wholesaleOk && cost > 0 && cost >= wholesalePrice) {
+            newErrors.cost = `Custo (${cost.toFixed(2)}) >= preço Atacado (${wholesalePrice.toFixed(2)}) — margem negativa`;
+        }
+        if (coldOk && coldCost > 0 && coldCost >= coldPrice) {
+            newErrors.coldCost = `Custo (${coldCost.toFixed(2)}) >= preço Mercearia (${coldPrice.toFixed(2)}) — margem negativa`;
+        }
+        if (retailOk && retailCost > 0 && retailCost >= retailPrice) {
+            newErrors.retailCost = `Custo (${retailCost.toFixed(2)}) >= preço Varejo (${retailPrice.toFixed(2)}) — margem negativa`;
         }
 
         setErrors(newErrors);
@@ -272,7 +291,7 @@ const ProductModal = ({ isOpen, onClose, onSave, product = null }) => {
                             </div>
                             <CurrencyInput label="Atacado — At. Varejo" name="wholesalePrice2" value={formData.wholesalePrice2} onChange={handleChange} placeholder="0,00" className="no-margin" />
                             <div style={{ height: '1px', background: '#22c55e22', margin: '0 -12px' }} />
-                            <CurrencyInput label="Custo" name="cost" value={formData.cost} onChange={handleChange} placeholder="0,00" className="no-margin" />
+                            <CurrencyInput label="Custo" name="cost" value={formData.cost} onChange={handleChange} placeholder="0,00" className="no-margin" error={errors.cost} />
                             <Input label="Estoque" name="stock" type="number" value={formData.stock} onChange={handleChange} placeholder="0" className="no-margin" />
                         </div>
                     </div>
@@ -300,7 +319,7 @@ const ProductModal = ({ isOpen, onClose, onSave, product = null }) => {
                             </div>
                             <CurrencyInput label="Preço 2" name="coldPrice2" value={formData.coldPrice2} onChange={handleChange} placeholder="0,00" className="no-margin" />
                             <div style={{ height: '1px', background: '#3b82f622', margin: '0 -12px' }} />
-                            <CurrencyInput label="Custo" name="coldCost" value={formData.coldCost} onChange={handleChange} placeholder="0,00" className="no-margin" />
+                            <CurrencyInput label="Custo" name="coldCost" value={formData.coldCost} onChange={handleChange} placeholder="0,00" className="no-margin" error={errors.coldCost} />
                             <Input label="Estoque" name="coldStock" type="number" value={formData.coldStock} onChange={handleChange} placeholder="0" className="no-margin" />
                         </div>
                     </div>
@@ -328,7 +347,7 @@ const ProductModal = ({ isOpen, onClose, onSave, product = null }) => {
                             </div>
                             <CurrencyInput label="Preço 2" name="retailPrice2" value={formData.retailPrice2} onChange={handleChange} placeholder="0,00" className="no-margin" />
                             <div style={{ height: '1px', background: '#f59e0b22', margin: '0 -12px' }} />
-                            <CurrencyInput label="Custo" name="retailCost" value={formData.retailCost} onChange={handleChange} placeholder="0,00" className="no-margin" />
+                            <CurrencyInput label="Custo" name="retailCost" value={formData.retailCost} onChange={handleChange} placeholder="0,00" className="no-margin" error={errors.retailCost} />
                             <Input label="Estoque" name="retailStock" type="number" value={formData.retailStock} onChange={handleChange} placeholder="0" className="no-margin" />
                         </div>
                     </div>

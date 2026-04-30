@@ -72,7 +72,6 @@ export const AuthProvider = ({ children }) => {
             localStorage.setItem('pdv_user', JSON.stringify(userWithoutPassword));
             return userWithoutPassword;
         } catch (error) {
-            console.error('Login error:', error);
             throw error;
         }
     };
