@@ -1537,6 +1537,12 @@ const CashRegisterPage = () => {
                         <Eye size={16} /> Ver Resumo
                     </button>
                     <button
+                        onClick={openHistoryModal}
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '10px', border: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)', color: 'var(--color-text-primary)', cursor: 'pointer', fontSize: '14px', fontWeight: 600 }}
+                    >
+                        <History size={16} /> Histórico
+                    </button>
+                    <button
                         onClick={handlePrintOpenRegister}
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '10px', border: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)', color: 'var(--color-text-primary)', cursor: 'pointer', fontSize: '14px', fontWeight: 600 }}
                     >
