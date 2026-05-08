@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Trash2, AlertTriangle, Database } from 'lucide-react';
+import { Trash2, AlertTriangle, Database, Wrench } from 'lucide-react';
 import Card from '../../common/Card';
 import Button from '../../common/Button';
 import Modal from '../../common/Modal';
@@ -161,6 +161,71 @@ const ResetDataPage = () => {
         }
     ];
 
+    const [migrationResult, setMigrationResult] = useState(null);
+
+    const handleFixCashRegisterBalances = async () => {
+        setProcessing(true);
+        setMigrationResult(null);
+        try {
+            const allRegisters = await cashRegisterService.getAll();
+            const closed = allRegisters.filter(r => r.status === 'closed' && r.closedAt);
+
+            let fixed = 0;
+            let skipped = 0;
+            let errors = 0;
+
+            for (const register of closed) {
+                try {
+                    const sales = await salesService.getByCashRegister(register.id);
+                    const validSales = (sales || []).filter(s => s && s.status !== 'cancelled');
+                    const totalSales = validSales.reduce((sum, s) => sum + Number(s.total || 0), 0);
+
+                    const movements = await cashRegisterService.getMovements(register.id);
+                    const totalSupplies = (movements || [])
+                        .filter(m => m.type === 'supply')
+                        .reduce((acc, m) => acc + Number(m.amount || 0), 0);
+                    const totalBleeds = (movements || [])
+                        .filter(m => m.type === 'bleed')
+                        .reduce((acc, m) => acc + Number(m.amount || 0), 0);
+                    const totalChange = (movements || [])
+                        .filter(m => m.type === 'change')
+                        .reduce((acc, m) => acc + Number(m.amount || 0), 0);
+
+                    const correctBalance = Number(register.openingBalance || 0) + totalSales + totalSupplies - totalBleeds;
+                    const storedBalance = Number(register.closingBalance || 0);
+
+                    // Só corrige se o troco foi subtraído indevidamente (diferença = totalChange)
+                    const diff = Math.round((correctBalance - storedBalance) * 100);
+                    const expectedDiff = Math.round(totalChange * 100);
+
+                    if (totalChange > 0 && diff === expectedDiff) {
+                        await firestoreService.update(COLLECTIONS.CASH_REGISTER, register.id, {
+                            closingBalance: correctBalance
+                        });
+                        fixed++;
+                    } else {
+                        skipped++;
+                    }
+                } catch (e) {
+                    console.error('Erro ao corrigir caixa', register.id, e);
+                    errors++;
+                }
+            }
+
+            setMigrationResult({ fixed, skipped, errors, total: closed.length });
+            if (fixed > 0) {
+                showNotification(`${fixed} caixa(s) corrigido(s) com sucesso`, 'success');
+            } else {
+                showNotification('Nenhum caixa precisava de correção', 'info');
+            }
+        } catch (error) {
+            console.error('Erro na migração:', error);
+            showNotification('Erro ao executar correção', 'error');
+        } finally {
+            setProcessing(false);
+        }
+    };
+
     const handleTestConcurrency = async () => {
         setProcessing(true);
         try {
@@ -279,6 +344,43 @@ const ResetDataPage = () => {
                             >
                                 Executar Teste
                             </Button>
+                        </div>
+                    </div>
+                </Card>
+            </div>
+
+            {/* Maintenance Section */}
+            <div>
+                <h2 className="text-lg font-semibold text-gray-900 mb-3">Manutenção de Dados</h2>
+                <Card>
+                    <div className="flex items-start space-x-4">
+                        <div className="p-3 rounded-lg bg-yellow-50">
+                            <Wrench className="h-6 w-6 text-yellow-600" />
+                        </div>
+                        <div className="flex-1">
+                            <h3 className="text-lg font-semibold text-gray-900">Corrigir Saldo de Caixas Anteriores</h3>
+                            <p className="text-sm text-gray-600 mt-1">
+                                Corrige caixas fechados automaticamente onde o troco foi descontado indevidamente do saldo final.
+                                Apenas atualiza registros onde a diferença é exatamente igual ao total de trocos registrados.
+                            </p>
+                            <Button
+                                variant="outline"
+                                onClick={handleFixCashRegisterBalances}
+                                className="mt-4"
+                                disabled={processing}
+                            >
+                                {processing ? 'Processando...' : 'Executar Correção'}
+                            </Button>
+                            {migrationResult && (
+                                <div className="mt-3 p-3 bg-gray-50 rounded text-sm text-gray-700 space-y-1">
+                                    <div><strong>Total analisado:</strong> {migrationResult.total} caixas</div>
+                                    <div className="text-green-700"><strong>Corrigidos:</strong> {migrationResult.fixed}</div>
+                                    <div><strong>Sem alteração necessária:</strong> {migrationResult.skipped}</div>
+                                    {migrationResult.errors > 0 && (
+                                        <div className="text-red-600"><strong>Erros:</strong> {migrationResult.errors}</div>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </Card>
