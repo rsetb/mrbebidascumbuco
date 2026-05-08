@@ -124,14 +124,16 @@ const CashRegisterHistoryPage = () => {
             const totalChange = (movements || [])
                 .filter(m => m.type === 'change')
                 .reduce((acc, m) => acc + Number(m.amount || 0), 0);
-            // Para fins de caixa/profit, taxas de entrega não entram como receita
             const totalDeliveryFees = validSales.reduce((sum, s) => sum + Number(s.deliveryFeeValue || 0), 0);
             const totalSalesProducts = validSales.reduce((sum, s) => {
                 const fee = Number(s.deliveryFeeValue || 0);
                 const products = s.productsTotal !== undefined ? Number(s.productsTotal || 0) : (Number(s.total || 0) - fee);
                 return sum + Math.max(0, products);
             }, 0);
-            const finalBalance = Number(register.openingBalance || 0) + totalSalesProducts + totalSupplies - totalBleeds;
+            // Usa o saldo salvo no fechamento para consistência com o que foi exibido ao operador
+            const finalBalance = register.closingBalance !== undefined
+                ? Number(register.closingBalance || 0)
+                : Number(register.openingBalance || 0) + totalSales + totalSupplies - totalBleeds;
             const totalCost = validSales.reduce((sum, s) => {
                 const items = Array.isArray(s.items) ? s.items : [];
                 const cost = items.reduce((acc, it) => acc + (Number(it.unitCost || 0) * Number(it.quantity || 0)), 0);

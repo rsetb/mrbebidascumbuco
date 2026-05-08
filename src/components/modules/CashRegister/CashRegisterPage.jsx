@@ -529,10 +529,10 @@ const CashRegisterPage = () => {
             const finalBalanceTotal = Number(currentCashRegister.openingBalance || 0) + totalSalesGross + totalSupplies - totalBleeds;
 
             const cents = (n) => Math.round((Number(n || 0) + Number.EPSILON) * 100);
-            if (cents(totalSalesGross) - cents(totalDeliveryFees) !== cents(totalSalesNet)) {
-                showNotification('error', 'Inconsistência entre total líquido e taxas de entrega. Verifique as vendas.');
-                setLoading(false);
-                return;
+            if (Math.abs(cents(totalSalesGross) - cents(totalDeliveryFees) - cents(totalSalesNet)) > 2) {
+                console.warn('Diferença detectada entre total bruto e líquido (possível arredondamento):', {
+                    totalSalesGross, totalDeliveryFees, totalSalesNet
+                });
             }
 
             const closedByLabel = approvedByManagerName

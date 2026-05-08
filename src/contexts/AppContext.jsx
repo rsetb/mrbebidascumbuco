@@ -176,7 +176,8 @@ export const AppProvider = ({ children }) => {
                 .filter(m => m.type === 'change')
                 .reduce((acc, m) => acc + Number(m.amount || 0), 0);
             const opening = Number(register.openingBalance || 0);
-            const finalBalance = opening + totalSales + totalSupplies - totalBleeds - totalChange;
+            // totalSales usa sale.total (já é o valor líquido, troco implícito) — não subtrair totalChange
+            const finalBalance = opening + totalSales + totalSupplies - totalBleeds;
             return finalBalance;
         } catch (error) {
             console.error('Error computing closing balance:', error);
