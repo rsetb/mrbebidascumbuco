@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Save, Printer, Building, AlertTriangle, Trash2, Settings, Upload, Download, CreditCard } from 'lucide-react';
+import { Save, Printer, Building, AlertTriangle, Trash2, Settings, Upload, Download, CreditCard, Wrench } from 'lucide-react';
 import Card from '../../common/Card';
 import Button from '../../common/Button';
 import Input from '../../common/Input';
 import Loading from '../../common/Loading';
 import Notification from '../../common/Notification';
-import { settingsService, productService, categoryService, presalesService } from '../../../services/firestore';
+import { settingsService, productService, categoryService, presalesService, cashRegisterService, salesService, firestoreService, COLLECTIONS } from '../../../services/firestore';
 import { useAuth } from '../../../contexts/AuthContext';
 import UsersManagement from './UsersManagement';
 import UnitsManagement from './UnitsManagement';
@@ -21,6 +21,8 @@ const SettingsPage = () => {
     const [cancelling, setCancelling] = useState(false);
     const [notification, setNotification] = useState(null);
     const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+    const [fixingBalances, setFixingBalances] = useState(false);
+    const [fixResult, setFixResult] = useState(null);
     const [settings, setSettings] = useState({
         receiptHeader: '',
         receiptFooter: '',
@@ -81,6 +83,51 @@ const SettingsPage = () => {
     const showNotification = (type, message) => {
         setNotification({ type, message });
         setTimeout(() => setNotification(null), 3000);
+    };
+
+    const handleFixCashBalances = async () => {
+        setFixingBalances(true);
+        setFixResult(null);
+        try {
+            const allRegisters = await cashRegisterService.getAll();
+            const closed = allRegisters.filter(r => r.status === 'closed' && r.closedAt);
+            let fixed = 0, skipped = 0, errors = 0;
+
+            for (const register of closed) {
+                try {
+                    const sales = await salesService.getByCashRegister(register.id);
+                    const validSales = (sales || []).filter(s => s && s.status !== 'cancelled');
+                    const totalSales = validSales.reduce((sum, s) => sum + Number(s.total || 0), 0);
+                    const movements = await cashRegisterService.getMovements(register.id);
+                    const totalSupplies = (movements || []).filter(m => m.type === 'supply').reduce((acc, m) => acc + Number(m.amount || 0), 0);
+                    const totalBleeds = (movements || []).filter(m => m.type === 'bleed').reduce((acc, m) => acc + Number(m.amount || 0), 0);
+                    const totalChange = (movements || []).filter(m => m.type === 'change').reduce((acc, m) => acc + Number(m.amount || 0), 0);
+
+                    const correctBalance = Number(register.openingBalance || 0) + totalSales + totalSupplies - totalBleeds;
+                    const storedBalance = Number(register.closingBalance || 0);
+                    const diff = Math.round((correctBalance - storedBalance) * 100);
+                    const expectedDiff = Math.round(totalChange * 100);
+
+                    if (totalChange > 0 && diff === expectedDiff) {
+                        await firestoreService.update(COLLECTIONS.CASH_REGISTER, register.id, { closingBalance: correctBalance });
+                        fixed++;
+                    } else {
+                        skipped++;
+                    }
+                } catch (e) {
+                    console.error('Erro ao corrigir caixa', register.id, e);
+                    errors++;
+                }
+            }
+
+            setFixResult({ fixed, skipped, errors, total: closed.length });
+            showNotification('success', fixed > 0 ? `${fixed} caixa(s) corrigido(s)` : 'Nenhum caixa precisava de correção');
+        } catch (error) {
+            console.error('Erro na correção:', error);
+            showNotification('error', 'Erro ao executar correção');
+        } finally {
+            setFixingBalances(false);
+        }
     };
 
     const handleChange = (e) => {
@@ -501,6 +548,36 @@ const SettingsPage = () => {
                                 >
                                     Exportar Produtos (CSV)
                                 </Button>
+                            </div>
+                        </div>
+                    </Card>
+
+                    {/* Maintenance */}
+                    <Card title="Manutenção" icon={Wrench} collapsible defaultExpanded={true}>
+                        <div className="space-y-4 p-4">
+                            <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-4">
+                                <h3 className="text-yellow-400 font-medium mb-1">Corrigir Saldo de Caixas Anteriores</h3>
+                                <p className="text-gray-400 text-sm mb-4">
+                                    Corrige caixas fechados automaticamente onde o troco foi descontado indevidamente do saldo final. Seguro — só altera registros com diferença exata ao troco registrado.
+                                </p>
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={handleFixCashBalances}
+                                    loading={fixingBalances}
+                                    icon={Wrench}
+                                    className="w-full justify-center"
+                                >
+                                    {fixingBalances ? 'Corrigindo...' : 'Executar Correção'}
+                                </Button>
+                                {fixResult && (
+                                    <div className="mt-3 p-3 bg-slate-800 rounded text-sm space-y-1">
+                                        <div className="text-gray-300"><strong>Analisados:</strong> {fixResult.total} caixas</div>
+                                        <div className="text-green-400"><strong>Corrigidos:</strong> {fixResult.fixed}</div>
+                                        <div className="text-gray-400"><strong>Sem alteração:</strong> {fixResult.skipped}</div>
+                                        {fixResult.errors > 0 && <div className="text-red-400"><strong>Erros:</strong> {fixResult.errors}</div>}
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </Card>
