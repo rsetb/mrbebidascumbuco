@@ -626,7 +626,8 @@ const CashRegisterPage = () => {
                 profitMercearia: profitCalc.mercearia,
                 profitFardo: profitCalc.fardo,
                 profitTotal: profitCalc.total,
-                movements: activeMovements.filter(m => m.type === 'supply' || m.type === 'bleed')
+                movements: activeMovements.filter(m => m.type === 'supply' || m.type === 'bleed'),
+                sales: activeSales
             }, settings || {});
             showNotification('success', `Caixa fechado com sucesso. Pré-vendas reservadas zeradas: ${cancelledPresales}.`);
             setClosingNote('');

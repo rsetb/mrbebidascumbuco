@@ -325,133 +325,126 @@ export const printReceipt = (sale, settings = {}) => {
 export const printCashRegisterReport = (data, settings = {}) => {
     const companyName = settings.companyName || 'MR BEBIDAS DISTRIBUIDORA';
     const paperWidthMm = Number(settings.paperWidthMm) || 80;
-
-    // Custom overrides for Financial Report reuse
     const reportTitle = data.reportTitle || 'FECHAMENTO DE CAIXA';
-    const isGenericReport = !!data.isGenericReport;
 
-    // Dates
     const openedAtStr = data.openedAt ? formatDateTime(data.openedAt) : '-';
     const closedAtStr = data.closedAt ? formatDateTime(data.closedAt) : formatDateTime(new Date());
-    const operatorStr = data.closedBy || '-';
-    const periodStr = data.periodStr || ''; // e.g. "01/02/2026 a 28/02/2026"
 
+    // SITUAÇÃO FINANCEIRA — payment rows
+    let paymentRowsHtml = '';
+    if (Array.isArray(data.paymentSummary) && data.paymentSummary.length > 0) {
+        paymentRowsHtml = data.paymentSummary.map(p => {
+            const upper = String(p.method || '').toUpperCase().trim();
+            let label;
+            if (upper.includes('DINHEIRO') || upper === 'CASH') label = 'DINHEIRO (GAVETA)';
+            else if (upper.includes('PIX')) label = 'PIX TOTAL';
+            else label = `${upper} TOTAL`;
+            return `<div class="flex text-sm"><span>${label}:</span><span>${formatCurrency(p.amount)}</span></div>`;
+        }).join('');
+    }
+
+    // ANÁLISE DE VENDAS
+    const totalVarejo = Number(data.totalVarejo || 0);
+    const totalAtacado = Number(data.totalAtacado || 0);
+    const totalFardo = Number(data.totalFardo || 0);
+    const profitVarejo = Number(data.profitMercearia || 0);
     const profitAtacado = Number(data.profitAtacado || 0);
-    const profitMercearia = Number(data.profitMercearia || 0);
-    const profitTotal = Number(data.profitTotal || 0);
-    const totalProfitFallback = Number(data.totalProfit || 0);
+    const profitFardo = Number(data.profitFardo || 0);
 
-    const paymentSummaryHtml = Array.isArray(data.paymentSummary) && data.paymentSummary.length > 0
-        ? data.paymentSummary.map(p => `
-            <div class="flex text-sm">
-                <span style="text-transform: uppercase;">${p.method} TOTAL:</span>
-                <span class="font-bold">${formatCurrency(p.amount)}</span>
-            </div>
-        `).join('')
-        : `
-            <div class="flex text-sm">
-                <span>SEM MOVIMENTAÇÃO</span>
-                <span>${formatCurrency(0)}</span>
+    // VENDAS DO CAIXA (printed after main report)
+    const salesArr = Array.isArray(data.sales) ? data.sales : [];
+    const toDate = (v) => v && typeof v.toDate === 'function' ? v.toDate() : new Date(v || 0);
+
+    let salesHtml = '';
+    if (salesArr.length > 0) {
+        const sorted = [...salesArr].sort((a, b) => toDate(a.createdAt).getTime() - toDate(b.createdAt).getTime());
+        const salesLines = sorted.map((sale) => {
+            const d = (() => { try { return toDate(sale.createdAt); } catch { return new Date(); } })();
+            const time = d instanceof Date && !isNaN(d) ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
+            const net = Number(sale.total || 0);
+            const fee = Number(sale.deliveryFeeValue || 0);
+            const customer = truncate(String(sale.customerName || 'Balcão'), 22);
+            const paymentsLabel = (() => {
+                if (Array.isArray(sale.payments) && sale.payments.length > 0) {
+                    return sale.payments.map(p => `${p.method} ${formatCurrency(p.amount)}`).join(' | ');
+                }
+                return `${sale.paymentMethod || 'Dinheiro'} ${formatCurrency(net)}`;
+            })();
+            const items = Array.isArray(sale.items) ? sale.items : [];
+            const itemsLines = items.map(it => {
+                const name = truncate(String(it?.productName || it?.name || 'Item'), 26);
+                const qty = Number(it?.quantity || 0);
+                const unitPrice = Number(it?.unitPrice || 0);
+                return `<div class="flex text-xs"><span>${name} x${formatNumber(qty, 0)}</span><span>${formatCurrency(unitPrice * qty)}</span></div>`;
+            }).join('');
+            return `
+                <div class="mb-2">
+                    <div class="flex font-bold text-sm">
+                        <span>${time} #${sale.saleNumber || ''} ${customer}</span>
+                        <span>${formatCurrency(net)}</span>
+                    </div>
+                    <div class="text-xs" style="margin-left: 6px;">${paymentsLabel}</div>
+                    ${itemsLines ? `<div style="margin-left: 6px; margin-top: 2px;">${itemsLines}</div>` : ''}
+                </div>
+                <div class="border-b mb-1"></div>
+            `;
+        }).join('');
+
+        salesHtml = `
+            <div style="margin-top: 12px; padding-top: 8px; border-top: 2px solid #000;">
+                <div class="text-center font-bold text-sm mb-2">VENDAS DO CAIXA (${salesArr.length})</div>
+                ${salesLines}
             </div>
         `;
-
-    const profitSectionHtml = `
-        <div class="payment-section">
-            <div class="font-bold text-sm mb-1 text-center border-b border-t py-1">ANÁLISE DE VENDAS</div>
-            <div class="flex text-xs font-bold" style="border-bottom: 1.5px solid #000; padding-bottom: 2px; margin-bottom: 4px;">
-                <span style="width: 25%; text-align: left;">TIPO</span>
-                <span style="width: 35%; text-align: right;">VENDA</span>
-                <span style="width: 40%; text-align: right;">LUCRO</span>
-            </div>
-            <div class="flex text-sm" style="margin-bottom: 2px;">
-                <span style="width: 25%; text-align: left;">VAREJO:</span>
-                <span style="width: 35%; text-align: right;">${formatCurrency(data.totalVarejo || 0)}</span>
-                <span style="width: 40%; text-align: right;">${formatCurrency(data.profitMercearia || 0)}</span>
-            </div>
-            <div class="flex text-sm">
-                <span style="width: 25%; text-align: left;">ATACADO:</span>
-                <span style="width: 35%; text-align: right;">${formatCurrency(data.totalAtacado || 0)}</span>
-                <span style="width: 40%; text-align: right;">${formatCurrency(data.profitAtacado || 0)}</span>
-            </div>
-        </div>
-    `;
-
-    const movementsHtml = Array.isArray(data.movements) && data.movements.length > 0
-        ? data.movements.map(m => `
-            <div class="mb-1">
-                <div class="flex text-xs">
-                    <span style="font-weight: 700; text-transform: uppercase;">${m.type === 'supply' ? 'ENTRADA' : 'SAÍDA'}:</span>
-                    <span class="font-bold">${m.type === 'supply' ? '+' : '-'} ${formatCurrency(m.amount)}</span>
-                </div>
-                <div class="text-xs" style="margin-left: 10px; font-style: italic; color: #333;">
-                    ${m.description || 'Sem descrição'}
-                </div>
-            </div>
-        `).join('')
-        : `
-            <div class="flex text-sm">
-                <span>SEM MOVIMENTAÇÕES</span>
-                <span>${formatCurrency(0)}</span>
-            </div>
-        `;
+    }
 
     const html = `
         <div class="text-center mb-2">
-            <div class="font-bold" style="font-size: 16px;">${reportTitle}</div>
-            <div class="text-xs uppercase">${companyName}</div>
+            <div class="font-bold" style="font-size: 17px; letter-spacing: 0.5px;">${reportTitle}</div>
+            <div class="text-xs" style="text-transform: uppercase;">${companyName}</div>
         </div>
 
-        <div class="mb-2 text-sm border-t border-b py-2">
+        <div class="mb-2 text-sm" style="border: 1.5px solid #000; padding: 5px 6px;">
             <div class="flex"><span>ABERTURA:</span><span>${openedAtStr}</span></div>
             <div class="flex"><span>FECHAMENTO:</span><span>${closedAtStr}</span></div>
         </div>
 
-        <div class="font-bold text-sm mb-1 text-center border-b py-1">SITUAÇÃO FINANCEIRA</div>
-        
+        <div class="text-center font-bold text-sm border-t border-b py-1 mb-2">SITUAÇÃO FINANCEIRA</div>
         <div class="mb-2 text-sm">
-            <div class="flex">
-                <span>TROCO INICIAL:</span>
-                <span>${formatCurrency(data.openingBalance)}</span>
-            </div>
-            ${paymentSummaryHtml}
+            <div class="flex"><span>TROCO INICIAL:</span><span>${formatCurrency(data.openingBalance)}</span></div>
+            ${paymentRowsHtml || `<div class="flex"><span>SEM MOVIMENTAÇÃO</span><span>${formatCurrency(0)}</span></div>`}
         </div>
-
-        <div class="border-t py-1 mb-2">
-            <div class="flex font-bold text-md">
+        <div class="mb-2" style="border-top: 2px solid #000; border-bottom: 2px solid #000; padding: 4px 0;">
+            <div class="flex font-bold" style="font-size: 14px;">
                 <span>TOTAL GERAL:</span>
                 <span>${formatCurrency(data.finalBalance)}</span>
             </div>
         </div>
 
-        ${profitSectionHtml}
-
-        <div class="payment-section">
-            <div class="font-bold text-sm mb-1 text-center border-b border-t py-1">ENTRADAS E SAÍDAS</div>
-            ${movementsHtml}
-            <div class="border-t mt-1 pt-1">
-                <div class="flex text-xs font-bold">
-                    <span>TOTAL ENTRADAS:</span>
-                    <span>+ ${formatCurrency(data.totalSupplies)}</span>
-                </div>
-                <div class="flex text-xs font-bold">
-                    <span>TOTAL SAÍDAS:</span>
-                    <span>- ${formatCurrency(data.totalBleeds)}</span>
-                </div>
-            </div>
+        <div class="text-center font-bold text-sm border-t border-b py-1 mb-2">ANÁLISE DE VENDAS</div>
+        <div class="mb-2 text-sm">
+            <div class="flex"><span>VAREJO:</span><span>${formatCurrency(totalVarejo)} (L: ${formatCurrency(profitVarejo)})</span></div>
+            <div class="flex"><span>ATACADO:</span><span>${formatCurrency(totalAtacado)} (L: ${formatCurrency(profitAtacado)})</span></div>
+            <div class="flex"><span>FARDO:</span><span>${formatCurrency(totalFardo)} (L: ${formatCurrency(profitFardo)})</span></div>
         </div>
 
-        ${data.notes ? `
-            <div class="mb-2 text-sm mt-2 border-t pt-2">
-                <div class="font-bold">OBSERVAÇÕES:</div>
-                <div class="text-xs">${data.notes}</div>
-            </div>
+        <div class="text-center font-bold text-sm border-t border-b py-1 mb-2">ENTRADAS E SAÍDAS</div>
+        <div class="mb-2 text-sm">
+            <div class="flex"><span>TOTAL ENTRADAS:</span><span>+ ${formatCurrency(data.totalSupplies)}</span></div>
+            <div class="flex"><span>TOTAL SAÍDAS:</span><span>- ${formatCurrency(data.totalBleeds)}</span></div>
+        </div>
+
+        ${data.notes && !String(data.notes).includes('automático') && !String(data.notes).includes('Conferência') ? `
+            <div class="mb-2 text-xs border-t pt-2"><span class="font-bold">OBS:</span> ${data.notes}</div>
         ` : ''}
 
-        <div class="text-center text-xs mt-10">
+        <div class="text-center text-xs" style="margin-top: 25px; padding-bottom: 20mm;">
             <div style="border-top: 1px solid #000; width: 80%; margin: 0 auto; padding-top: 5px;">
                 ASSINATURA DO RESPONSÁVEL
             </div>
         </div>
+
+        ${salesHtml}
     `;
 
     printHtml(html, paperWidthMm);

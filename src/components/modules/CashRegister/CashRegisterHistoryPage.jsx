@@ -146,27 +146,33 @@ const CashRegisterHistoryPage = () => {
             }, 0);
             const totalProfit = totalSalesProducts - totalCost;
             const profitCalc = (() => {
-                let atacado = 0;
-                let mercearia = 0;
+                let totalAtacado = 0, totalVarejo = 0, totalFardo = 0;
+                let atacado = 0, mercearia = 0, fardo = 0;
                 for (const sale of validSales) {
                     const items = Array.isArray(sale.items) ? sale.items : [];
                     const gross = Number(sale.total || 0);
                     const fee = Number(sale.deliveryFeeValue || 0);
                     const net = sale.productsTotal !== undefined ? Number(sale.productsTotal || 0) : (gross - fee);
-                    const factor = gross > 0 ? (net / gross) : 1; // distribui desconto de venda proporcionalmente
+                    const factor = gross > 0 ? (net / gross) : 1;
                     for (const item of items) {
                         const unitPrice = Number(item.unitPrice || 0);
                         const unitCost = Number(item.unitCost || 0);
                         const qty = Number(item.quantity || 1);
+                        const itemTotal = unitPrice * qty;
                         const lucroItem = ((unitPrice - unitCost) * qty) * factor;
                         if (item.isWholesale === true) {
+                            totalAtacado += itemTotal;
                             atacado += lucroItem;
+                        } else if (item.categoryName?.toLowerCase().includes('fardo') || item.name?.toLowerCase().includes('fardo')) {
+                            totalFardo += itemTotal;
+                            fardo += lucroItem;
                         } else {
+                            totalVarejo += itemTotal;
                             mercearia += lucroItem;
                         }
                     }
                 }
-                return { atacado, mercearia, total: atacado + mercearia };
+                return { totalAtacado, totalVarejo, totalFardo, atacado, mercearia, fardo, total: atacado + mercearia + fardo };
             })();
 
             printCashRegisterReport({
@@ -183,9 +189,14 @@ const CashRegisterHistoryPage = () => {
                 finalBalance,
                 difference: register.difference,
                 notes: register.notes,
+                totalVarejo: profitCalc.totalVarejo || 0,
+                totalAtacado: profitCalc.totalAtacado || 0,
+                totalFardo: profitCalc.totalFardo || 0,
                 profitAtacado: profitCalc.atacado,
                 profitMercearia: profitCalc.mercearia,
-                profitTotal: profitCalc.total
+                profitFardo: profitCalc.fardo || 0,
+                profitTotal: profitCalc.total,
+                sales: validSales
             }, settings || {});
         } catch (error) {
             console.error('Error printing report:', error);
