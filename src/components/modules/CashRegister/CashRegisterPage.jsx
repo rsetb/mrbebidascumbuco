@@ -178,6 +178,11 @@ const CashRegisterPage = () => {
         const computeUnitCost = async (sale, item) => {
             const productId = String(item?.productId || '');
             if (!productId) return Number(item?.unitCost || 0);
+
+            // Usa o custo gravado no momento da venda — é a fonte mais precisa.
+            // Só recalcula do produto se o custo não foi gravado (vendas muito antigas).
+            if (Number(item?.unitCost || 0) > 0) return Number(item.unitCost);
+
             const unitMultiplier = item?.unit && item.unit.multiplier ? Number(item.unit.multiplier) : 1;
             const isCold = item?.isCold === true || (sale?.priceType === 'cold' && item?.isCold !== false);
             const cacheKey = `${productId}|${isCold ? 'cold' : 'wholesale'}|${unitMultiplier}`;
@@ -185,9 +190,8 @@ const CashRegisterPage = () => {
 
             const product = await getProduct(productId);
             if (!product) {
-                const fallback = Number(item?.unitCost || 0);
-                unitCostByKey.set(cacheKey, fallback);
-                return fallback;
+                unitCostByKey.set(cacheKey, 0);
+                return 0;
             }
 
             const rawCost = Number(isCold ? (product?.coldCost || product?.cost || 0) : (product?.cost || 0));
