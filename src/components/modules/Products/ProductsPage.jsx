@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, Search, Edit, Trash2, Package, AlertCircle, List, Printer, Tag } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Package, AlertCircle, AlertTriangle, List, Printer, Tag } from 'lucide-react';
 import CategoriesPage from '../Categories/CategoriesPage';
 import Button from '../../common/Button';
 import Input from '../../common/Input';
@@ -174,6 +174,53 @@ const ProductsPage = () => {
         [products, priceListSearch]
     );
 
+    const problematicProducts = useMemo(() => {
+        return products.flatMap((p) => {
+            const issues = [];
+            const wholeMult = Math.max(1, Number(p.wholesaleUnitMultiplier) || 1);
+            const coldMult = Math.max(1, Number(p.coldUnitMultiplier) || 1);
+
+            const wholeCost = Number(p.cost || 0);
+            const wholePrice = Number(p.wholesalePrice ?? p.price ?? 0);
+            if (wholeCost > 0 && wholePrice > 0 && (wholeCost / wholeMult) > wholePrice) {
+                issues.push({
+                    type: 'Atacado',
+                    unitCost: wholeCost / wholeMult,
+                    fardoCost: wholeCost,
+                    price: wholePrice,
+                    multiplier: wholeMult
+                });
+            }
+
+            const coldCostVal = Number(p.coldCost || p.cost || 0);
+            const coldPrice = Number(p.coldPrice ?? p.price ?? 0);
+            if (p.coldPrice !== null && p.coldPrice !== undefined && coldCostVal > 0 && coldPrice > 0 && (coldCostVal / coldMult) > coldPrice) {
+                issues.push({
+                    type: 'Mercearia',
+                    unitCost: coldCostVal / coldMult,
+                    fardoCost: coldCostVal,
+                    price: coldPrice,
+                    multiplier: coldMult
+                });
+            }
+
+            const retailCostVal = Number(p.retailCost || 0);
+            const retailPrice = Number(p.retailPrice || 0);
+            if (retailCostVal > 0 && retailPrice > 0 && retailCostVal > retailPrice) {
+                issues.push({
+                    type: 'Varejo',
+                    unitCost: retailCostVal,
+                    fardoCost: retailCostVal,
+                    price: retailPrice,
+                    multiplier: 1
+                });
+            }
+
+            if (issues.length === 0) return [];
+            return [{ ...p, issues }];
+        });
+    }, [products]);
+
     if (loading && !products.length) return <Loading fullScreen />;
 
     return (
@@ -342,10 +389,113 @@ const ProductsPage = () => {
                     <Tag size={18} />
                     Categorias
                 </button>
+                <button
+                    onClick={() => setActiveTab('diagnostic')}
+                    style={{
+                        padding: 'var(--spacing-md) var(--spacing-lg)',
+                        background: 'transparent',
+                        border: 'none',
+                        borderBottom: activeTab === 'diagnostic' ? '2px solid #ef4444' : '2px solid transparent',
+                        marginBottom: '-2px',
+                        color: activeTab === 'diagnostic' ? '#ef4444' : (problematicProducts.length > 0 ? '#f87171' : 'var(--color-text-secondary)'),
+                        fontWeight: activeTab === 'diagnostic' ? 600 : 500,
+                        fontSize: 'var(--font-size-md)',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 'var(--spacing-sm)',
+                        transition: 'all var(--transition-fast)'
+                    }}
+                >
+                    <AlertTriangle size={18} />
+                    Diagnóstico
+                    {problematicProducts.length > 0 && (
+                        <span style={{ background: '#ef4444', color: '#fff', borderRadius: '9999px', fontSize: '11px', fontWeight: 700, padding: '1px 7px', marginLeft: '2px' }}>
+                            {problematicProducts.length}
+                        </span>
+                    )}
+                </button>
             </div>
 
             {activeTab === 'categories' ? (
                 <CategoriesPage />
+            ) : activeTab === 'diagnostic' ? (
+                <div style={{ background: 'var(--color-bg-secondary)', borderRadius: '14px', border: '1px solid var(--color-border)', overflow: 'hidden' }}>
+                    <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <AlertTriangle size={20} color="#ef4444" />
+                        <div>
+                            <div style={{ fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                                {problematicProducts.length === 0 ? 'Nenhum problema encontrado' : `${problematicProducts.length} produto(s) com custo acima do preço de venda`}
+                            </div>
+                            <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '2px' }}>
+                                Produtos onde o custo unitário é maior que o preço de venda configurado
+                            </div>
+                        </div>
+                    </div>
+                    {problematicProducts.length === 0 ? (
+                        <div style={{ padding: '48px', textAlign: 'center', color: 'var(--color-text-muted)' }}>
+                            <AlertTriangle size={40} style={{ opacity: 0.15, display: 'block', margin: '0 auto 10px' }} />
+                            Todos os produtos estão com custos corretos
+                        </div>
+                    ) : (
+                        <div style={{ overflowX: 'auto' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                                <thead>
+                                    <tr style={{ borderBottom: '1px solid var(--color-border)' }}>
+                                        {['Produto', 'Tipo', 'Custo do Fardo', 'Multiplicador', 'Custo Unitário', 'Preço de Venda', 'Diferença', 'Ações'].map((h, i) => (
+                                            <th key={h} style={{ padding: '10px 16px', fontSize: '11px', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: i === 7 ? 'right' : 'left' }}>{h}</th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {problematicProducts.flatMap((product) =>
+                                        product.issues.map((issue, idx) => (
+                                            <tr key={`${product.id}-${issue.type}`} style={{ borderBottom: '1px solid var(--color-divider)', background: idx === 0 ? 'rgba(239,68,68,0.04)' : 'rgba(239,68,68,0.02)' }}>
+                                                {idx === 0 ? (
+                                                    <td style={{ padding: '13px 16px' }} rowSpan={product.issues.length}>
+                                                        <div style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{product.name}</div>
+                                                        <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>{product.barcode || 'Sem código'}</div>
+                                                    </td>
+                                                ) : null}
+                                                <td style={{ padding: '13px 16px' }}>
+                                                    <span style={{ padding: '2px 8px', borderRadius: '9999px', fontSize: '11px', fontWeight: 700, background: issue.type === 'Atacado' ? '#6366f120' : issue.type === 'Mercearia' ? '#3b82f620' : '#f59e0b20', color: issue.type === 'Atacado' ? '#818cf8' : issue.type === 'Mercearia' ? '#60a5fa' : '#fbbf24' }}>
+                                                        {issue.type}
+                                                    </span>
+                                                </td>
+                                                <td style={{ padding: '13px 16px', color: 'var(--color-text-secondary)', fontSize: '13px' }}>
+                                                    {formatCurrency(issue.fardoCost)}
+                                                </td>
+                                                <td style={{ padding: '13px 16px', color: 'var(--color-text-secondary)', fontSize: '13px' }}>
+                                                    {issue.multiplier}x
+                                                </td>
+                                                <td style={{ padding: '13px 16px', fontWeight: 700, color: '#ef4444', fontSize: '13px' }}>
+                                                    {formatCurrency(issue.unitCost)}
+                                                </td>
+                                                <td style={{ padding: '13px 16px', fontWeight: 700, color: 'var(--color-success)', fontSize: '13px' }}>
+                                                    {formatCurrency(issue.price)}
+                                                </td>
+                                                <td style={{ padding: '13px 16px', fontSize: '13px' }}>
+                                                    <span style={{ color: '#ef4444', fontWeight: 700 }}>
+                                                        -{formatCurrency(issue.unitCost - issue.price)}
+                                                    </span>
+                                                </td>
+                                                {idx === 0 ? (
+                                                    <td style={{ padding: '13px 16px', textAlign: 'right' }} rowSpan={product.issues.length}>
+                                                        {canWrite && (
+                                                            <button onClick={() => { setEditingProduct(product); setIsModalOpen(true); }} style={{ padding: '7px 14px', background: 'var(--color-primary)', border: 'none', color: '#fff', cursor: 'pointer', borderRadius: '8px', fontSize: '12px', fontWeight: 600 }}>
+                                                                Corrigir
+                                                            </button>
+                                                        )}
+                                                    </td>
+                                                ) : null}
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
             ) : (
                 <>
                     <div style={{ background: 'var(--color-bg-secondary)', borderRadius: '14px', border: '1px solid var(--color-border)', overflow: 'hidden' }}>

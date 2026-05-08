@@ -177,11 +177,12 @@ const CashRegisterPage = () => {
 
         const computeUnitCost = async (sale, item) => {
             const productId = String(item?.productId || '');
-            if (!productId) return Number(item?.unitCost || 0);
+            const stored = Number(item?.unitCost || 0);
+            if (!productId) return stored;
 
-            // Usa o custo gravado no momento da venda — é a fonte mais precisa.
-            // Só recalcula do produto se o custo não foi gravado (vendas muito antigas).
-            if (Number(item?.unitCost || 0) > 0) return Number(item.unitCost);
+            const unitPrice = Number(item?.unitPrice || 0);
+            // Custo gravado válido: > 0 e não ultrapassa o preço unitário (evita bug de custo-de-fardo gravado como custo unitário)
+            if (stored > 0 && (unitPrice <= 0 || stored <= unitPrice)) return stored;
 
             const unitMultiplier = item?.unit && item.unit.multiplier ? Number(item.unit.multiplier) : 1;
             const isCold = item?.isCold === true || (sale?.priceType === 'cold' && item?.isCold !== false);
@@ -190,8 +191,10 @@ const CashRegisterPage = () => {
 
             const product = await getProduct(productId);
             if (!product) {
-                unitCostByKey.set(cacheKey, 0);
-                return 0;
+                // Se não achou o produto e o custo parece ser do fardo (stored >> price), retorna 0
+                const fallback = stored > 0 && (unitPrice <= 0 || stored <= unitPrice * 5) ? stored : 0;
+                unitCostByKey.set(cacheKey, fallback);
+                return fallback;
             }
 
             const rawCost = Number(isCold ? (product?.coldCost || product?.cost || 0) : (product?.cost || 0));
