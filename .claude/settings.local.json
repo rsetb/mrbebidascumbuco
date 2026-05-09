@@ -3,7 +3,8 @@
     "allow": [
       "Bash(npm run *)",
       "Bash(git config *)",
-      "Bash(git remote *)"
+      "Bash(git remote *)",
+      "Bash(git push *)"
     ]
   }
 }
