@@ -810,6 +810,8 @@ export const presalesService = {
                 )
             );
         } catch { }
+        // Recomputa do zero para garantir consistência mesmo se houve falha na subtração
+        try { await presalesService.recomputeReservations(); } catch { }
         return { cancelled: pendingReserved.length, releasedProducts };
     },
 

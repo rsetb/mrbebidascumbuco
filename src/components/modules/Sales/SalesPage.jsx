@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, ShoppingCart, Trash2, Plus, Minus, CreditCard, User, FileText, Printer, Save, X, Truck } from 'lucide-react';
+import { Search, ShoppingCart, Trash2, Plus, Minus, CreditCard, User, FileText, Printer, Save, X, Truck, RefreshCw } from 'lucide-react';
 import Button from '../../common/Button';
 import Input from '../../common/Input';
 import CurrencyInput from '../../common/CurrencyInput';
@@ -378,7 +378,11 @@ const SalesPage = () => {
         const wholesaleEnabled = isWholesaleEnabled(product);
         const coldEnabled = isColdEnabled(product);
         if ((!wholesaleEnabled && !coldEnabled) || (wholesaleAvailable <= 0 && coldAvailable <= 0)) {
-            showNotification('Produto sem estoque disponível', 'warning');
+            const hasStuckReservation = Number(product.reservedStock || 0) > 0 || Number(product.reservedColdStock || 0) > 0;
+            const msg = hasStuckReservation
+                ? 'Estoque bloqueado por reserva. Clique em "Liberar Reservas" no topo da busca.'
+                : 'Produto sem estoque disponível';
+            showNotification(msg, 'warning');
             return;
         }
 
@@ -1120,9 +1124,30 @@ const SalesPage = () => {
                 <div style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: '16px' }}>
                     {/* Busca */}
                     <div style={{ background: 'var(--color-bg-secondary)', borderRadius: '14px', border: '1px solid var(--color-border)', overflow: 'hidden' }}>
-                        <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <Search size={15} color="var(--color-text-muted)" />
-                            <span style={{ fontWeight: 700, fontSize: '14px' }}>Buscar Produtos</span>
+                        <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <Search size={15} color="var(--color-text-muted)" />
+                                <span style={{ fontWeight: 700, fontSize: '14px' }}>Buscar Produtos</span>
+                            </div>
+                            <button
+                                title="Liberar reservas presas — use quando o produto mostra estoque reservado mas não há pedidos pendentes"
+                                onClick={async () => {
+                                    try {
+                                        const res = await presalesService.recomputeReservations();
+                                        await loadProducts();
+                                        if (res.updated > 0) {
+                                            showNotification(`${res.updated} produto(s) corrigido(s)`, 'success');
+                                        } else {
+                                            showNotification('Nenhuma reserva presa encontrada', 'info');
+                                        }
+                                    } catch {
+                                        showNotification('Erro ao liberar reservas', 'error');
+                                    }
+                                }}
+                                style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer', fontSize: '12px', fontWeight: 600 }}
+                            >
+                                <RefreshCw size={13} /> Liberar Reservas
+                            </button>
                         </div>
                         <div style={{ padding: '14px 16px' }}>
                             <Input
