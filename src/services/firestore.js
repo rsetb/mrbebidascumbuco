@@ -765,43 +765,7 @@ export const presalesService = {
             null
         );
         if (!pendingReserved || pendingReserved.length === 0) {
-            return { cancelled: 0, releasedProducts: 0 };
-        }
-        const totalsByProduct = new Map();
-        for (const presale of pendingReserved) {
-            const items = Array.isArray(presale.items) ? presale.items : [];
-            for (const item of items) {
-                const pid = item?.productId;
-                if (!pid) continue;
-                const qty = Number(item?.quantity || 0);
-                const multiplier = Number(item?.unit?.multiplier || 1);
-                const deduction = qty * multiplier;
-                const isCold = !!item?.isCold;
-                const acc = totalsByProduct.get(pid) || { warm: 0, cold: 0 };
-                if (isCold) acc.cold += deduction;
-                else acc.warm += deduction;
-                totalsByProduct.set(pid, acc);
-            }
-        }
-        let releasedProducts = 0;
-        for (const [pid, acc] of totalsByProduct.entries()) {
-            try {
-                const product = await productService.getById(pid);
-                if (!product) continue;
-                const payload = {};
-                if (acc.cold > 0) {
-                    const current = Number(product.reservedColdStock || 0);
-                    payload.reservedColdStock = Math.max(0, current - acc.cold);
-                }
-                if (acc.warm > 0) {
-                    const current = Number(product.reservedStock || 0);
-                    payload.reservedStock = Math.max(0, current - acc.warm);
-                }
-                if (Object.keys(payload).length > 0) {
-                    await productService.update(pid, payload);
-                    releasedProducts++;
-                }
-            } catch { }
+            return { cancelled: 0 };
         }
         try {
             await Promise.all(
@@ -810,9 +774,7 @@ export const presalesService = {
                 )
             );
         } catch { }
-        // Recomputa do zero para garantir consistência mesmo se houve falha na subtração
-        try { await presalesService.recomputeReservations(); } catch { }
-        return { cancelled: pendingReserved.length, releasedProducts };
+        return { cancelled: pendingReserved.length };
     },
 
     subscribeAll(callback) {

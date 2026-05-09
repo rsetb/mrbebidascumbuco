@@ -75,8 +75,6 @@ const ResetDataPage = () => {
             for (const presale of presales) {
                 await firestoreService.delete(COLLECTIONS.PRESALES, presale.id);
             }
-            // Libera reservedStock/reservedColdStock de todos os produtos
-            await presalesService.recomputeReservations();
             showNotification('Pré-vendas zeradas com sucesso!', 'success');
             setConfirmModal({ open: false, type: '', title: '', message: '' });
         } catch (error) {

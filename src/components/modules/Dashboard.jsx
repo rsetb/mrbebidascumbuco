@@ -126,10 +126,8 @@ const Dashboard = () => {
                 return Number.isFinite(n) ? n : 0;
             };
             const min = toNum(p.minStock || 0);
-            const aAvailRaw = toNum(p.stock) - toNum(p.reservedStock);
-            const mAvailRaw = toNum(p.coldStock) - toNum(p.reservedColdStock);
-            const aAvail = Math.max(0, aAvailRaw);
-            const mAvail = Math.max(0, mAvailRaw);
+            const aAvail = Math.max(0, toNum(p.stock));
+            const mAvail = Math.max(0, toNum(p.coldStock));
             return (aAvail <= min) || (mAvail <= min) || (aAvail <= 0) || (mAvail <= 0);
         });
 
@@ -460,50 +458,7 @@ const Dashboard = () => {
                                                 </div>
                                             </td>
                                             <td style={{ width: '160px' }}>
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                                    <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-warning)' }}>
-                                                        Atacado: {Number(p.reservedStock ?? 0)}
-                                                    </span>
-                                                    {(() => {
-                                                        const names = Array.isArray(p.reservedWholesaleNames) ? p.reservedWholesaleNames.filter(n => {
-                                                            const s = String(n || '').trim().toLowerCase();
-                                                            return s !== '' && s !== 'sss';
-                                                        }) : [];
-                                                        return names.length > 0;
-                                                    })() && (
-                                                            <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-muted)' }}>
-                                                                {Array.isArray(p.reservedWholesaleNames)
-                                                                    ? p.reservedWholesaleNames
-                                                                        .filter(n => {
-                                                                            const s = String(n || '').trim().toLowerCase();
-                                                                            return s !== '' && s !== 'sss';
-                                                                        })
-                                                                        .join(', ')
-                                                                    : ''}
-                                                            </span>
-                                                        )}
-                                                    <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-warning)' }}>
-                                                        Mercearia: {Number(p.reservedColdStock ?? 0)}
-                                                    </span>
-                                                    {(() => {
-                                                        const names = Array.isArray(p.reservedColdNames) ? p.reservedColdNames.filter(n => {
-                                                            const s = String(n || '').trim().toLowerCase();
-                                                            return s !== '' && s !== 'sss';
-                                                        }) : [];
-                                                        return names.length > 0;
-                                                    })() && (
-                                                            <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-muted)' }}>
-                                                                {Array.isArray(p.reservedColdNames)
-                                                                    ? p.reservedColdNames
-                                                                        .filter(n => {
-                                                                            const s = String(n || '').trim().toLowerCase();
-                                                                            return s !== '' && s !== 'sss';
-                                                                        })
-                                                                        .join(', ')
-                                                                    : ''}
-                                                            </span>
-                                                        )}
-                                                </div>
+                                                <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-muted)' }}>—</span>
                                             </td>
                                             <td style={{ width: '160px' }}>
                                                 <Input

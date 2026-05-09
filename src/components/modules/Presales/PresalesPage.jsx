@@ -9,7 +9,6 @@ import {
     Clock,
     Printer,
     Edit,
-    RefreshCw,
     Eye
 } from 'lucide-react';
 import Card from '../../common/Card';
@@ -108,11 +107,6 @@ const PresalesPage = () => {
                 reserved: false,
                 cancelledAt: new Date()
             });
-
-            // 2. Recalcula TODAS as reservas do zero com base nas pré-vendas ainda pendentes
-            //    Isso garante que o estoque reservado seja sempre consistente,
-            //    independente de multiplicadores de unidade ou dados inconsistentes.
-            await presalesService.recomputeReservations();
 
             showNotification('success', 'Pedido cancelado com sucesso');
             loadData();
@@ -224,23 +218,6 @@ const PresalesPage = () => {
                     )}
                     {canWrite && (
                         <div style={{ display: 'flex', gap: 'var(--spacing-sm)' }}>
-                            <Button
-                                onClick={async () => {
-                                    if(!window.confirm('Verificar e corrigir todos os estoques reservados? O sistema irá recalcular as quantidades baseando-se apenas nos pedidos pendentes.')) return;
-                                    try {
-                                        const res = await presalesService.recomputeReservations();
-                                        showNotification('success', `Estoque sincronizado! ${res.updated} produtos corrigidos em ${res.pendingPresales} pré-vendas ativas.`);
-                                        loadData();
-                                    } catch(e) {
-                                        console.error(e);
-                                        showNotification('error', 'Erro ao recalcular estoques. Tente novamente.');
-                                    }
-                                }}
-                                variant="secondary"
-                                icon={<RefreshCw size={20} />}
-                            >
-                                Sincronizar Reservas
-                            </Button>
                             <Button
                                 onClick={() => navigate('/vendas')}
                                 icon={<ShoppingCart size={20} />}

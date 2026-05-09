@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, ShoppingCart, Trash2, Plus, Minus, CreditCard, User, FileText, Printer, Save, X, Truck, RefreshCw } from 'lucide-react';
+import { Search, ShoppingCart, Trash2, Plus, Minus, CreditCard, User, FileText, Printer, Save, X, Truck } from 'lucide-react';
 import Button from '../../common/Button';
 import Input from '../../common/Input';
 import CurrencyInput from '../../common/CurrencyInput';
@@ -263,9 +263,6 @@ const SalesPage = () => {
 
     const loadProducts = async () => {
         try {
-            // Corrige reservedStock antes de carregar — garante que nenhum produto
-            // fique bloqueado por reserva presa de pré-vendas inexistentes
-            await presalesService.recomputeReservations().catch(() => {});
             const data = await productService.getAll();
             const normalized = data
                 .filter(p => p.active !== false)
@@ -298,8 +295,7 @@ const SalesPage = () => {
             const deduction = item.unit && item.unit.multiplier ? item.unit.multiplier : 1;
             if (product) {
                 const available = isCold ? Number(product.coldStock || 0) : Number(product.stock || 0);
-                const reserved = isCold ? Number(product.reservedColdStock || 0) : Number(product.reservedStock || 0);
-                const freeStock = available - reserved;
+                const freeStock = available;
                 const nextQty = (item.quantity + 1) * deduction;
                 if (nextQty > freeStock) {
                     showNotification(`Estoque insuficiente: ${Math.floor(freeStock / deduction)} disponíve${Math.floor(freeStock / deduction) === 1 ? 'l' : 'is'}`, 'warning');
@@ -376,16 +372,12 @@ const SalesPage = () => {
     };
 
     const handleProductSelect = (product) => {
-        const wholesaleAvailable = Math.max(0, Number(product.stock || 0) - Number(product.reservedStock || 0));
-        const coldAvailable = Math.max(0, Number(product.coldStock || 0) - Number(product.reservedColdStock || 0));
+        const wholesaleAvailable = Number(product.stock || 0);
+        const coldAvailable = Number(product.coldStock || 0);
         const wholesaleEnabled = isWholesaleEnabled(product);
         const coldEnabled = isColdEnabled(product);
         if ((!wholesaleEnabled && !coldEnabled) || (wholesaleAvailable <= 0 && coldAvailable <= 0)) {
-            const hasStuckReservation = Number(product.reservedStock || 0) > 0 || Number(product.reservedColdStock || 0) > 0;
-            const msg = hasStuckReservation
-                ? 'Estoque bloqueado por reserva. Clique em "Liberar Reservas" no topo da busca.'
-                : 'Produto sem estoque disponível';
-            showNotification(msg, 'warning');
+            showNotification('Produto sem estoque disponível', 'warning');
             return;
         }
 
@@ -746,72 +738,11 @@ const SalesPage = () => {
             // Remove undefined values to prevent Firestore errors
             const cleanPresaleData = JSON.parse(JSON.stringify(presaleData));
 
-            const getDeduction = (it) => {
-                if (it.stockDeductionPerUnit) return it.stockDeductionPerUnit * Number(it.quantity || 0);
-                if (it.unit && it.unit.multiplier) return Number(it.quantity || 0) * Number(it.unit.multiplier || 1);
-                return Number(it.quantity || 0);
-            };
-
-            const aggregateByProduct = (list) => {
-                const map = new Map();
-                for (const it of (list || [])) {
-                    const pid = it.id || it.productId;
-                    if (!pid) continue;
-                    const key = `${pid}|${it.isCold ? 'cold' : 'warm'}`;
-                    const curr = map.get(key) || 0;
-                    map.set(key, curr + getDeduction(it));
-                }
-                return map;
-            };
-
-            let deltas = new Map();
             if (presaleId) {
-                const existing = await presalesService.getById(presaleId).catch(() => null);
-                const oldAgg = aggregateByProduct(existing?.items || []);
-                const newAgg = aggregateByProduct(items || []);
-                const keys = new Set([...oldAgg.keys(), ...newAgg.keys()]);
-                for (const key of keys) {
-                    const prev = oldAgg.get(key) || 0;
-                    const next = newAgg.get(key) || 0;
-                    const delta = next - prev;
-                    if (delta !== 0) deltas.set(key, delta);
-                }
-            } else {
-                deltas = aggregateByProduct(items || []);
-            }
-
-            const ops = [];
-            for (const [key, delta] of deltas.entries()) {
-                const [pid, type] = key.split('|');
-                ops.push((async () => {
-                    const product = await productService.getById(pid);
-                    if (!product) {
-                        showNotification('Produto não encontrado para reserva', 'error');
-                        throw new Error('Produto não encontrado');
-                    }
-                    const isColdItem = (type === 'cold');
-                    const baseStock = isColdItem ? Number(product.coldStock || 0) : Number(product.stock || 0);
-                    const reservedKey = isColdItem ? 'reservedColdStock' : 'reservedStock';
-                    const alreadyReserved = Number(product[reservedKey] || 0);
-                    const nextReserved = Math.max(0, alreadyReserved + delta);
-                    const updated = { [reservedKey]: nextReserved };
-                    await productService.update(product.id, updated);
-                    setProducts(prev => prev.map(p => {
-                        if (p.id !== product.id) return p;
-                        return { ...p, ...updated };
-                    }));
-                    if (selectedProduct && selectedProduct.id === product.id) {
-                        setSelectedProduct(prev => ({ ...prev, ...updated }));
-                    }
-                })());
-            }
-            await Promise.all(ops);
-
-            if (presaleId) {
-                await presalesService.update(presaleId, { ...cleanPresaleData, reserved: true });
+                await presalesService.update(presaleId, { ...cleanPresaleData, reserved: false });
                 showNotification('Pré-venda atualizada com sucesso!', 'success');
             } else {
-                await presalesService.create({ ...cleanPresaleData, reserved: true });
+                await presalesService.create({ ...cleanPresaleData, reserved: false });
                 showNotification('Pré-venda salva com sucesso!', 'success');
             }
 
@@ -1044,23 +975,14 @@ const SalesPage = () => {
             await Promise.all(stockUpdates);
 
 
-            // 7. Atualizar Pré-venda se existir (Baixar reservas)
+            // 7. Finalizar pré-venda se existir
             if (cartData.presaleId) {
                 try {
-                    // Marca a pré-venda como FINALIZADA antes de recalcular
                     await presalesService.update(cartData.presaleId, {
                         status: PRESALE_STATUS.COMPLETED,
                         reserved: false,
                         closedAt: new Date()
                     });
-
-                    // Recalcula TODAS as reservas do zero com base nas pré-vendas ainda pendentes.
-                    // Como esta pré-venda já foi marcada como COMPLETED (reserved: false),
-                    // ela será excluída do cálculo e o estoque reservado será liberado corretamente.
-                    await presalesService.recomputeReservations();
-
-                    // Recarrega os produtos para refletir os novos reservedStock no estado local
-                    loadProducts().catch(() => {});
                 } catch (e) {
                     console.error("Erro ao finalizar pré-venda:", e);
                 }
@@ -1127,30 +1049,9 @@ const SalesPage = () => {
                 <div style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: '16px' }}>
                     {/* Busca */}
                     <div style={{ background: 'var(--color-bg-secondary)', borderRadius: '14px', border: '1px solid var(--color-border)', overflow: 'hidden' }}>
-                        <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <Search size={15} color="var(--color-text-muted)" />
-                                <span style={{ fontWeight: 700, fontSize: '14px' }}>Buscar Produtos</span>
-                            </div>
-                            <button
-                                title="Liberar reservas presas — use quando o produto mostra estoque reservado mas não há pedidos pendentes"
-                                onClick={async () => {
-                                    try {
-                                        const res = await presalesService.recomputeReservations();
-                                        await loadProducts();
-                                        if (res.updated > 0) {
-                                            showNotification(`${res.updated} produto(s) corrigido(s)`, 'success');
-                                        } else {
-                                            showNotification('Nenhuma reserva presa encontrada', 'info');
-                                        }
-                                    } catch {
-                                        showNotification('Erro ao liberar reservas', 'error');
-                                    }
-                                }}
-                                style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer', fontSize: '12px', fontWeight: 600 }}
-                            >
-                                <RefreshCw size={13} /> Liberar Reservas
-                            </button>
+                        <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <Search size={15} color="var(--color-text-muted)" />
+                            <span style={{ fontWeight: 700, fontSize: '14px' }}>Buscar Produtos</span>
                         </div>
                         <div style={{ padding: '14px 16px' }}>
                             <Input
@@ -1188,21 +1089,11 @@ const SalesPage = () => {
                                             </div>
                                             <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
                                                 <span style={{ padding: '2px 8px', borderRadius: '20px', background: '#10b98112', color: '#10b981', fontSize: '11px', fontWeight: 600 }}>
-                                                    Atac: <strong>{Math.max(0, Number(product.stock || 0) - Number(product.reservedStock || 0))}</strong> {product.unitOfMeasure || 'UN'}
+                                                    Atac: <strong>{Number(product.stock || 0)}</strong> {product.unitOfMeasure || 'UN'}
                                                 </span>
                                                 <span style={{ padding: '2px 8px', borderRadius: '20px', background: '#3b82f612', color: '#3b82f6', fontSize: '11px', fontWeight: 600 }}>
-                                                    Merc: <strong>{Math.max(0, Number(product.coldStock || 0) - Number(product.reservedColdStock || 0))}</strong> {product.coldUnit || product.unitOfMeasure || 'UN'}
+                                                    Merc: <strong>{Number(product.coldStock || 0)}</strong> {product.coldUnit || product.unitOfMeasure || 'UN'}
                                                 </span>
-                                                {Number(product.reservedStock || 0) > 0 && (
-                                                    <span style={{ padding: '2px 8px', borderRadius: '20px', background: '#f59e0b12', color: '#f59e0b', fontSize: '11px', fontWeight: 600 }}>
-                                                        Res. Atac: {Number(product.reservedStock || 0)}
-                                                    </span>
-                                                )}
-                                                {Number(product.reservedColdStock || 0) > 0 && (
-                                                    <span style={{ padding: '2px 8px', borderRadius: '20px', background: '#f59e0b12', color: '#f59e0b', fontSize: '11px', fontWeight: 600 }}>
-                                                        Res. Merc: {Number(product.reservedColdStock || 0)}
-                                                    </span>
-                                                )}
                                             </div>
                                         </div>
                                         <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: '12px' }}>
@@ -1515,8 +1406,8 @@ const SalesPage = () => {
                         {/* Estoque disponível */}
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
                             {[
-                                { label: 'Atacado', value: Math.max(0, Number(selectedProduct?.stock ?? 0) - Number(selectedProduct?.reservedStock ?? 0)), color: '#22c55e' },
-                                { label: 'Mercearia', value: Math.max(0, Number(selectedProduct?.coldStock ?? 0) - Number(selectedProduct?.reservedColdStock ?? 0)), color: '#3b82f6' },
+                                { label: 'Atacado', value: Number(selectedProduct?.stock ?? 0), color: '#22c55e' },
+                                { label: 'Mercearia', value: Number(selectedProduct?.coldStock ?? 0), color: '#3b82f6' },
                                 { label: 'Varejo', value: Math.max(0, Number(selectedProduct?.retailStock ?? 0)), color: '#f59e0b' },
                             ].map(({ label, value, color }) => (
                                 <div key={label} style={{ background: color + '11', border: `1px solid ${color}33`, borderRadius: '6px', padding: '6px 10px', textAlign: 'center' }}>
