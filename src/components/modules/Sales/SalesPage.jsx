@@ -263,6 +263,9 @@ const SalesPage = () => {
 
     const loadProducts = async () => {
         try {
+            // Corrige reservedStock antes de carregar — garante que nenhum produto
+            // fique bloqueado por reserva presa de pré-vendas inexistentes
+            await presalesService.recomputeReservations().catch(() => {});
             const data = await productService.getAll();
             const normalized = data
                 .filter(p => p.active !== false)
